@@ -73,3 +73,7 @@
 - 遇到问题请走 [问题反馈](https://github.com/hayadopuffy/CPU-GPU-Temp-screen-assembly/issues/new?template=bug_report.yml) 模板，填上系统版本、CPU、显卡，并附 `widget.log`
 - 想加功能请走 [功能建议](https://github.com/hayadopuffy/CPU-GPU-Temp-screen-assembly/issues/new?template=feature_request.yml) 模板
 - 改代码之前请先读 [CONTRIBUTING.md](CONTRIBUTING.md)：里面写了三条硬约束（脚本必须 UTF-8 with BOM、只能用 PowerShell 5.1 语法、`lib/` 版本不能低于 0.9.6）
+
+## 许可证
+
+[MIT](LICENSE) © 2026 hayadopuffy
