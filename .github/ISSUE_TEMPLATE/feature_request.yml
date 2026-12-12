@@ -1,0 +1,31 @@
+name: 功能建议
+description: 想加的设备、指标、样式或交互
+title: "[Feature] "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: 想要什么
+      description: 描述你希望组件多做什么
+      placeholder: 例如：想在卡片上加内存占用
+    validations:
+      required: true
+
+  - type: textarea
+    id: why
+    attributes:
+      label: 使用场景
+      description: 什么情况下会用到？为什么现在的方式不够
+    validations:
+      required: false
+
+  - type: textarea
+    id: data
+    attributes:
+      label: 数据来源（如果涉及新指标）
+      description: |
+        组件的数据来自 LibreHardwareMonitor。如果新指标是它读不到的（例如需要读特定厂商 SDK），请说明。
+      render: text
+    validations:
+      required: false

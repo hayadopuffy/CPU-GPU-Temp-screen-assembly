@@ -1,0 +1,84 @@
+name: 问题反馈
+description: 温度读不到、数值异常、界面错位、闪退等
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        感谢反馈。这个组件依赖硬件传感器，同样的现象在不同平台上原因完全不同，所以请尽量把下面的环境信息填全。
+        提交前可以先看一眼 `widget.log`，里面记录了探测到的传感器名称。
+
+  - type: textarea
+    id: symptom
+    attributes:
+      label: 现象
+      description: 你看到什么？期望是什么？
+      placeholder: 例如：CPU 温度正常，GPU 一直显示 --
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤
+      placeholder: |
+        1. 双击 启动组件.cmd
+        2. 右键菜单打开详细模式
+        3. 见上
+    validations:
+      required: false
+
+  - type: input
+    id: os
+    attributes:
+      label: Windows 版本
+      placeholder: Windows 11 24H2 (26100)
+    validations:
+      required: true
+
+  - type: input
+    id: cpu
+    attributes:
+      label: CPU 与主板
+      placeholder: AMD Ryzen 9 9950X3D / MSI MAG B850 TOMAHAWK
+    validations:
+      required: true
+
+  - type: input
+    id: gpu
+    attributes:
+      label: 显卡与驱动版本
+      placeholder: NVIDIA RTX 5080 / 32.0.16.1088
+    validations:
+      required: true
+
+  - type: dropdown
+    id: admin
+    attributes:
+      label: 是否以管理员身份运行
+      description: CPU 温度依赖内核驱动，非管理员读不到
+      options:
+        - "是"
+        - "否"
+        - "不确定"
+    validations:
+      required: true
+
+  - type: textarea
+    id: log
+    attributes:
+      label: widget.log 内容
+      description: 组件目录下的 widget.log，可直接粘贴（可删掉无关行）
+      render: text
+    validations:
+      required: false
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: 已尝试
+      options:
+        - label: 右键菜单里的「以管理员身份重启」
+        - label: 删除 config.json 后重启，排除配置问题
+        - label: 确认没有被安全软件拦截驱动加载
