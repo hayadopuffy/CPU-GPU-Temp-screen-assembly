@@ -1,0 +1,7 @@
+# 运行时生成的文件，不入库
+config.json
+widget.log
+
+# 临时文件
+*.tmp
+~$*
