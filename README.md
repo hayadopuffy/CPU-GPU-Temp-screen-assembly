@@ -1,4 +1,7 @@
-# CPU / GPU 温度桌面组件
+# CPU / GPU 温度桌面组件（Windows）
+
+> **仅支持 Windows 10 / 11（64 位）**，macOS、Linux 无法运行。
+> 界面基于 WPF、传感器读的是 Windows 驱动接口，不提供跨平台版本。
 
 一个常驻桌面的迷你监控面板：左边 CPU、右边 GPU。
 
@@ -8,6 +11,16 @@
 双击卡片即可在两种模式之间切换。
 
 ![外观示意](preview.png)
+
+## 系统要求
+
+| 项目 | 要求 |
+| --- | --- |
+| 操作系统 | Windows 10 / Windows 11，64 位 |
+| 运行时 | Windows PowerShell 5.1 + .NET Framework 4.8（Win10 1809 起系统自带，无需另装） |
+| 权限 | 读取 CPU 温度需要管理员权限；仅看显卡温度可不提权 |
+| 显卡 | NVIDIA / AMD 均可；NVIDIA 走 NVAPI，AMD 走 ADL |
+| 不依赖 | 不需要 .NET SDK、Node.js、Python，也不需要安装 LibreHardwareMonitor 本体，`lib/` 已随包附带 |
 
 ## 使用方法
 
