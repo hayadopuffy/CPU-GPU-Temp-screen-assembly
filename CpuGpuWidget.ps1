@@ -74,21 +74,57 @@ $script:Config = @{
     Scale      = 1.0
 }
 
+$script:RefreshIntervals = @(500, 1000, 2000, 5000)
+$script:ScaleMin = 0.6
+$script:ScaleMax = 2.4
+
+function Test-ConfigNumber {
+    param($Value)
+    if ($Value -isnot [int] -and $Value -isnot [long] -and $Value -isnot [double] -and $Value -isnot [decimal]) {
+        return $false
+    }
+    return (-not [double]::IsNaN($Value) -and -not [double]::IsInfinity($Value))
+}
+
 function Import-Config {
-    if (-not (Test-Path $script:ConfigPath)) { return }
+    if (-not (Test-Path -LiteralPath $script:ConfigPath)) { return }
     try {
-        $raw = Get-Content -Path $script:ConfigPath -Raw -Encoding UTF8 | ConvertFrom-Json
+        $raw = Get-Content -LiteralPath $script:ConfigPath -Raw -Encoding UTF8 | ConvertFrom-Json
+        if ($raw -isnot [pscustomobject]) { throw '配置必须是 JSON 对象' }
         foreach ($k in @('X', 'Y', 'Topmost', 'Compact', 'Opacity', 'IntervalMs', 'Scale')) {
-            if ($null -ne $raw.PSObject.Properties[$k]) { $script:Config[$k] = $raw.$k }
+            if ($null -eq $raw.PSObject.Properties[$k]) { continue }
+            $value = $raw.$k
+            if ($k -in @('Topmost', 'Compact')) {
+                if ($value -is [bool]) { $script:Config[$k] = $value; continue }
+            } elseif ($null -eq $value -and $k -in @('X', 'Y')) {
+                $script:Config[$k] = $null
+                continue
+            } elseif ((Test-ConfigNumber $value) -and ($k -ne 'IntervalMs' -or $value -in $script:RefreshIntervals)) {
+                switch ($k) {
+                    'Opacity' { $script:Config[$k] = [math]::Min([math]::Max([double]$value, 0.4), 1.0) }
+                    'Scale' { $script:Config[$k] = [math]::Min([math]::Max([double]$value, $script:ScaleMin), $script:ScaleMax) }
+                    'IntervalMs' { $script:Config[$k] = [int]$value }
+                    default { $script:Config[$k] = [double]$value }
+                }
+                continue
+            }
+            Write-Log ("忽略无效配置: " + $k)
         }
     } catch { Write-Log ("读取配置失败: " + $_.Exception.Message) }
-    $script:Config.Opacity = [math]::Min([math]::Max([double]$script:Config.Opacity, 0.4), 1.0)
 }
 
 function Export-Config {
+    $tempPath = $script:ConfigPath + '.' + [guid]::NewGuid().ToString('N') + '.tmp'
     try {
-        $script:Config | ConvertTo-Json -Depth 4 | Out-File -FilePath $script:ConfigPath -Encoding utf8
+        $json = $script:Config | ConvertTo-Json -Depth 4
+        [IO.File]::WriteAllText($tempPath, $json, [Text.UTF8Encoding]::new($true))
+        if ([IO.File]::Exists($script:ConfigPath)) {
+            [IO.File]::Replace($tempPath, $script:ConfigPath, [NullString]::Value)
+        } else {
+            [IO.File]::Move($tempPath, $script:ConfigPath)
+        }
     } catch { Write-Log ("保存配置失败: " + $_.Exception.Message) }
+    finally { Remove-Item -LiteralPath $tempPath -ErrorAction SilentlyContinue }
 }
 
 # ---------------------------------------------------------------- 传感器
@@ -113,6 +149,30 @@ function Get-SensorByLike {
     param($Hardware, [string]$Type, [string]$Pattern)
     if (-not $Hardware) { return $null }
     return ($Hardware.Sensors | Where-Object { $_.SensorType.ToString() -eq $Type -and $_.Name -match $Pattern } | Select-Object -First 1)
+}
+
+function Select-MonitoredGpu {
+    param([object[]]$Gpus)
+    $nvidia = $Gpus | Where-Object { $_.HardwareType.ToString() -eq 'GpuNvidia' } | Select-Object -First 1
+    if ($nvidia) { return $nvidia }
+
+    # 没有 NVIDIA 时优先选择已报告较大专用显存的设备；这不是独显判定。
+    $best = $null
+    $bestMemory = 0
+    foreach ($gpu in $Gpus) {
+        foreach ($name in @('D3D Dedicated Memory Total', 'GPU Memory Total')) {
+            $sensor = Get-SensorByName $gpu 'SmallData' @($name)
+            $memory = Read-Sensor $sensor 2
+            if ($null -eq $memory -or $memory -le 0) { continue }
+            if ($memory -gt $bestMemory) {
+                $best = $gpu
+                $bestMemory = $memory
+            }
+            break
+        }
+    }
+    if ($best) { return $best }
+    if ($Gpus.Count -gt 0) { return $Gpus[0] }
 }
 
 function Initialize-Sensors {
@@ -140,14 +200,7 @@ function Initialize-Sensors {
     $script:HwCpu = $all | Where-Object { $_.HardwareType.ToString() -eq 'Cpu' } | Select-Object -First 1
 
     $gpus = @($all | Where-Object { $_.HardwareType.ToString() -like 'Gpu*' })
-    $script:HwGpu = $gpus | Where-Object { $_.HardwareType.ToString() -eq 'GpuNvidia' } | Select-Object -First 1
-    if (-not $script:HwGpu) {
-        $script:HwGpu = $gpus | Where-Object {
-            $mem = Get-SensorByName $this 'SmallData' @('GPU Memory Total')
-            ($mem -and $mem.Value -and $mem.Value -gt 4096)
-        } | Select-Object -First 1
-    }
-    if (-not $script:HwGpu) { $script:HwGpu = $gpus | Select-Object -First 1 }
+    $script:HwGpu = Select-MonitoredGpu $gpus
 
     $script:HwBoard = $all | Where-Object { $_.HardwareType.ToString() -eq 'Motherboard' } | Select-Object -First 1
 
@@ -340,8 +393,6 @@ function Apply-Compact {
     Export-Config
 }
 
-$script:ScaleMin = 0.6
-$script:ScaleMax = 2.4
 $script:DesignWidth = 252
 
 function Set-UiScale {
@@ -396,13 +447,15 @@ function Set-Autostart {
     param([bool]$Enable)
     $vbs = Join-Path $script:AppDir 'start-hidden.vbs'
     if ($Enable) {
-        $tr = 'wscript.exe "' + $vbs + '"'
-        $null = Invoke-SchTasks @('/Create', '/F', '/TN', $script:TaskName, '/SC', 'ONLOGON', '/RL', 'HIGHEST', '/TR', $tr)
+        # 保留传给 schtasks 的内层引号，任务执行时才能识别包含空格的脚本路径。
+        $tr = 'wscript.exe \"' + $vbs + '\"'
+        $exitCode = Invoke-SchTasks @('/Create', '/F', '/TN', $script:TaskName, '/SC', 'ONLOGON', '/RL', 'HIGHEST', '/TR', $tr)
     } else {
-        $null = Invoke-SchTasks @('/Delete', '/F', '/TN', $script:TaskName)
+        $exitCode = Invoke-SchTasks @('/Delete', '/F', '/TN', $script:TaskName)
     }
-    $ok = Test-Autostart
-    Write-Log ("开机自启 -> {0} (结果 {1})" -f $Enable, $ok)
+    $enabled = Test-Autostart
+    $ok = ($exitCode -eq 0 -and $enabled -eq $Enable)
+    Write-Log ("开机自启：目标={0} 当前={1} 命令退出码={2} 成功={3}" -f $Enable, $enabled, $exitCode, $ok)
     return $ok
 }
 
@@ -598,7 +651,7 @@ function New-MenuSeparator {
 }
 
 function Cycle-Interval {
-    $list = @(500, 1000, 2000, 5000)
+    $list = $script:RefreshIntervals
     $idx = -1
     for ($k = 0; $k -lt $list.Count; $k++) { if ($list[$k] -eq [int]$script:Config.IntervalMs) { $idx = $k; break } }
     Set-Interval $list[(($idx + 1) % $list.Count)]
